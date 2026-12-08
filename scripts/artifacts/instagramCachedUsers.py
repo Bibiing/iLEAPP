@@ -8,27 +8,27 @@ __artifacts_v2__ = {
             "plists. Cache entries may be synchronized from Instagram services and can change "
             "when cache data is refreshed."
         ),
-        "author": "Bibiing",
+        "author": "@Bibiing",
         "creation_date": "2026-12-07",
-        "last_update_date": "2026-12-07",
+        "last_update_date": "2026-12-08",
         "requirements": "",
         "category": "Social Media",
         "notes": (
             "Cache contents can be volatile. Owner/Account ID identifies the container path "
-            "and is not necessarily the logged-in account. Source Type and Source File preserve "
-            "each occurrence; duplicate users across files are intentionally retained."
+            "(not necessarily the logged-in account) and holds a single value on single-account "
+            "extractions. Source Type and Source File preserve each occurrence and identify "
+            "which file each row came from when more than one account or container is present; "
+            "duplicate users across files are intentionally retained."
         ),
         "paths": (
             "*/mobile/Containers/Data/Application/*/Library/Caches/*/ig-ranking-data/"
             "ig-ranking-data-ig-ranking-entity-ids-to-entities-and-additional-user-info.plist",
             "*/mobile/Containers/Shared/AppGroup/*/*/user_bootstrap/shared_bootstraps.plist",
         ),
-        "output_types": "standard",
+        "output_types": ["html", "tsv", "lava"],
         "artifact_icon": "brand-instagram",
         "sample_data": {
-            "iphone14plus_ios18": (
-                "iOS 18.0 | 13 cached users in ranking and bootstrap plists"
-            ),
+            "iphone14plus_ios18": "iOS 18.0 | 26 rows",
         },
     },
 }
@@ -82,6 +82,20 @@ def _walk(value, objects=None, active=None):
             yield from _walk(child, objects, active)
 
 
+def _as_dict(candidate, objects):
+    """Map an NSKeyedArchiver NSDictionary proxy (NS.keys/NS.objects) shallowly."""
+    keys = candidate.get("NS.keys")
+    values = candidate.get("NS.objects")
+    if objects and isinstance(keys, list) and isinstance(values, list):
+        mapped = {}
+        for raw_key, raw_val in zip(keys, values):
+            key = _resolve(raw_key, objects)
+            if key is not None:
+                mapped[str(key)] = raw_val
+        return mapped
+    return candidate
+
+
 def _users(plist):
     """Return user records from decoded archives, falling back to $objects."""
     candidates = list(_walk(plist))
@@ -96,7 +110,7 @@ def _users(plist):
         if objects:
             user_data = _resolve(user_data, objects)
         if not isinstance(user_data, dict):
-            user_data = candidate
+            user_data = _as_dict(candidate, objects)
         pk = user_data.get("pk", candidate.get("pk"))
         username = user_data.get("userName", user_data.get("username"))
         if objects:
